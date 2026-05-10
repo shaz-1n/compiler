@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🔐 Visual Compiler IDE | Code Analysis & Optimization</title>
+  <meta name="description" content="An interactive Visual Compiler IDE for step-by-step code analysis, AST visualization, and optimization — built for learning compiler design." />
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+  <!-- ── HEADER ── -->
+  <header class="header">
+    <div class="logo">
+      <span class="logo-icon">⚙️</span>
+      <span class="logo-text">Visual<span class="accent">Compiler</span> IDE</span>
+    </div>
+    <nav class="nav">
+      <button class="nav-btn active" id="nav-ide" onclick="showSection('ide')">IDE</button>
+      <button class="nav-btn" id="nav-phases" onclick="showSection('phases')">Phases</button>
+      <button class="nav-btn" id="nav-about" onclick="showSection('about')">About</button>
+    </nav>
+    <div class="header-actions">
+      <select id="lang-select" class="lang-select" onchange="setLanguage(this.value)">
+        <option value="c">C</option>
+        <option value="cpp">C++</option>
+        <option value="python">Python</option>
+        <option value="javascript">JavaScript</option>
+      </select>
+      <button class="btn-compile" id="compile-btn" onclick="runCompiler()">
+        <span class="btn-icon">▶</span> Compile
+      </button>
+    </div>
+  </header>
+
+  <!-- ══════════ IDE SECTION ══════════ -->
+  <section id="section-ide" class="section active">
+    <div class="ide-layout">
+      <!-- Left: Code Editor -->
+      <div class="panel editor-panel">
+        <div class="panel-header">
+          <span class="panel-title">📝 Source Code Editor</span>
+          <div class="panel-actions">
+            <button class="icon-btn" title="Load Sample" onclick="loadSample()">📂</button>
+            <button class="icon-btn" title="Clear" onclick="clearEditor()">🗑️</button>
+          </div>
+        </div>
+        <div class="editor-wrapper">
+          <div class="line-numbers" id="line-numbers"></div>
+          <textarea id="code-editor" class="code-editor" spellcheck="false" placeholder="// Write your code here...
+// Supports: C, C++, Python, JavaScript
+
+int main() {
+    int x = 5;
+    int y = 10;
+    int z = x + y;
+    return z;
+}" oninput="syncLineNumbers()" onkeydown="handleTab(event)"></textarea>
+        </div>
+        <div class="editor-footer">
+          <span id="cursor-pos">Ln 1, Col 1</span>
+          <span id="lang-label">Language: C</span>
+          <span id="char-count">0 chars</span>
+        </div>
+      </div>
+
+      <!-- Right: Output tabs -->
+      <div class="panel output-panel">
+        <div class="output-tabs">
+          <button class="tab-btn active" onclick="switchTab('tokens')" id="tab-tokens">Tokens</button>
+          <button class="tab-btn" onclick="switchTab('ast')" id="tab-ast">AST</button>
+          <button class="tab-btn" onclick="switchTab('semantic')" id="tab-semantic">Semantic</button>
+          <button class="tab-btn" onclick="switchTab('ir')" id="tab-ir">IR Code</button>
+          <button class="tab-btn" onclick="switchTab('optimized')" id="tab-optimized">Optimized</button>
+          <button class="tab-btn" onclick="switchTab('assembly')" id="tab-assembly">Assembly</button>
+        </div>
+
+        <!-- Token view -->
+        <div class="tab-content active" id="content-tokens">
+          <div class="section-label">🔤 Lexical Analysis — Token Stream</div>
+          <div class="token-grid" id="token-output">
+            <div class="empty-state">Click <strong>Compile</strong> to see token analysis</div>
+          </div>
+        </div>
+
+        <!-- AST view -->
+        <div class="tab-content" id="content-ast">
+          <div class="section-label">🌳 Abstract Syntax Tree (AST)</div>
+          <div class="ast-container" id="ast-output">
+            <div class="empty-state">Click <strong>Compile</strong> to visualize AST</div>
+          </div>
+        </div>
+
+        <!-- Semantic view -->
+        <div class="tab-content" id="content-semantic">
+          <div class="section-label">🔍 Semantic Analysis — Symbol Table</div>
+          <div id="semantic-output">
+            <div class="empty-state">Click <strong>Compile</strong> to run semantic analysis</div>
+          </div>
+        </div>
+
+        <!-- IR Code view -->
+        <div class="tab-content" id="content-ir">
+          <div class="section-label">📦 Intermediate Representation (Three-Address Code)</div>
+          <pre class="code-output" id="ir-output">Click Compile to generate IR...</pre>
+        </div>
+
+        <!-- Optimized view -->
+        <div class="tab-content" id="content-optimized">
+          <div class="section-label">⚡ Optimized Code</div>
+          <div id="opt-info"></div>
+          <pre class="code-output" id="optimized-output">Click Compile to see optimizations...</pre>
+        </div>
+
+        <!-- Assembly view -->
+        <div class="tab-content" id="content-assembly">
+          <div class="section-label">🖥️ Target Code (Pseudo-Assembly x86/MIPS)</div>
+          <pre class="code-output" id="assembly-output">Click Compile to generate assembly...</pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Phase progress bar -->
+    <div class="phase-progress" id="phase-progress" style="display:none">
+      <div class="progress-step" id="step-lexer">
+        <div class="step-dot"></div>
+        <div class="step-label">Lexical</div>
+      </div>
+      <div class="progress-line"></div>
+      <div class="progress-step" id="step-syntax">
+        <div class="step-dot"></div>
+        <div class="step-label">Syntax</div>
+      </div>
+      <div class="progress-line"></div>
+      <div class="progress-step" id="step-semantic">
+        <div class="step-dot"></div>
+        <div class="step-label">Semantic</div>
+      </div>
+      <div class="progress-line"></div>
+      <div class="progress-step" id="step-ir">
+        <div class="step-dot"></div>
+        <div class="step-label">IR Gen</div>
+      </div>
+      <div class="progress-line"></div>
+      <div class="progress-step" id="step-opt">
+        <div class="step-dot"></div>
+        <div class="step-label">Optimize</div>
+      </div>
+      <div class="progress-line"></div>
+      <div class="progress-step" id="step-target">
+        <div class="step-dot"></div>
+        <div class="step-label">Target</div>
+      </div>
+    </div>
+
+    <!-- Error console -->
+    <div class="error-console" id="error-console" style="display:none">
+      <div class="console-header">⚠️ Compiler Output</div>
+      <div id="console-content"></div>
+    </div>
+  </section>
+
+  <!-- ══════════ PHASES SECTION ══════════ -->
+  <section id="section-phases" class="section">
+    <div class="phases-hero">
+      <h1>Compiler Phases Explained</h1>
+      <p>A step-by-step breakdown of how source code becomes machine instructions</p>
+    </div>
+    <div class="phases-flow">
+      <div class="phase-card" onclick="openPhaseModal('lexer')">
+        <div class="phase-num">01</div>
+        <div class="phase-icon">🔤</div>
+        <h3>Lexical Analysis</h3>
+        <p>Converts source code into a stream of tokens — identifiers, keywords, operators, literals.</p>
+        <div class="phase-tag">Tokenizer</div>
+      </div>
+      <div class="phase-arrow">→</div>
+      <div class="phase-card" onclick="openPhaseModal('syntax')">
+        <div class="phase-num">02</div>
+        <div class="phase-icon">🌳</div>
+        <h3>Syntax Analysis</h3>
+        <p>Validates token sequence against grammar rules and constructs an Abstract Syntax Tree.</p>
+        <div class="phase-tag">Parser</div>
+      </div>
+      <div class="phase-arrow">→</div>
+      <div class="phase-card" onclick="openPhaseModal('semantic')">
+        <div class="phase-num">03</div>
+        <div class="phase-icon">🔍</div>
+        <h3>Semantic Analysis</h3>
+        <p>Checks type correctness, scope, declarations, and semantic validity of the program.</p>
+        <div class="phase-tag">Type Checker</div>
+      </div>
+      <div class="phase-arrow">→</div>
+      <div class="phase-card" onclick="openPhaseModal('ir')">
+        <div class="phase-num">04</div>
+        <div class="phase-icon">📦</div>
+        <h3>IR Generation</h3>
+        <p>Translates AST into Three-Address Code, a portable intermediate representation.</p>
+        <div class="phase-tag">TAC Generator</div>
+      </div>
+      <div class="phase-arrow">→</div>
+      <div class="phase-card" onclick="openPhaseModal('opt')">
+        <div class="phase-num">05</div>
+        <div class="phase-icon">⚡</div>
+        <h3>Optimization</h3>
+        <p>Applies constant folding, dead code elimination, and loop optimizations to the IR.</p>
+        <div class="phase-tag">Optimizer</div>
+      </div>
+      <div class="phase-arrow">→</div>
+      <div class="phase-card" onclick="openPhaseModal('codegen')">
+        <div class="phase-num">06</div>
+        <div class="phase-icon">🖥️</div>
+        <h3>Code Generation</h3>
+        <p>Produces pseudo-assembly (x86/MIPS style) target machine instructions.</p>
+        <div class="phase-tag">Code Generator</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ ABOUT SECTION ══════════ -->
+  <section id="section-about" class="section">
+    <div class="about-hero">
+      <h1>🔐 Visual Compiler IDE</h1>
+      <p class="subtitle">End-to-End Compiler and Code Editor for Educational Visualization</p>
+    </div>
+    <div class="about-grid">
+      <div class="about-card">
+        <h3>📋 Project</h3>
+        <p>Compiler Design — Mini Project</p>
+        <p>Department of Computer Science & Engineering</p>
+      </div>
+      <div class="about-card">
+        <h3>👥 Team Members</h3>
+        <ul>
+          <li>Nithin Abraham Shaji</li>
+          <li>Pratik Kumar Singh</li>
+          <li>Shazin Uchakavil</li>
+        </ul>
+      </div>
+      <div class="about-card">
+        <h3>🛠 Tech Stack</h3>
+        <ul>
+          <li>Frontend: HTML5, CSS3, JavaScript (Vanilla)</li>
+          <li>Compiler Logic: Custom Tokenizer, Parser, Analyzer</li>
+          <li>Visualization: Canvas-based AST renderer</li>
+          <li>IR: Three-Address Code generator</li>
+          <li>Optimization: Constant Folding, DCE, Loop Opt</li>
+          <li>Target: Pseudo x86/MIPS Assembly</li>
+        </ul>
+      </div>
+      <div class="about-card">
+        <h3>🎯 Supported Languages</h3>
+        <ul>
+          <li>C</li>
+          <li>C++</li>
+          <li>Python</li>
+          <li>JavaScript</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Phase Modal ── -->
+  <div class="modal-overlay" id="modal-overlay" onclick="closeModal()">
+    <div class="modal" onclick="event.stopPropagation()">
+      <button class="modal-close" onclick="closeModal()">✕</button>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <!-- ── Toast ── -->
+  <div class="toast" id="toast"></div>
+
+  <script src="compiler.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
